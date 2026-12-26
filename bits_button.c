@@ -89,13 +89,23 @@ static uint8_t bits_btn_is_buffer_empty_c11(void)
     return current_read == current_write;
 }
 
+static inline size_t bits_btn_ring_next_idx(size_t idx)
+{
+#if (BITS_BTN_BUFFER_SIZE > 0) && ((BITS_BTN_BUFFER_SIZE & (BITS_BTN_BUFFER_SIZE - 1U)) == 0U)
+    return (idx + 1U) & (BITS_BTN_BUFFER_SIZE - 1U);
+#else
+    size_t next = idx + 1U;
+    return next - ((next >= BITS_BTN_BUFFER_SIZE) ? (size_t)BITS_BTN_BUFFER_SIZE : 0U);
+#endif
+}
+
 static uint8_t bits_btn_is_buffer_full_c11(void)
 {
     bits_btn_ring_buffer_t *buf = &ring_buffer;
 
     size_t current_write = atomic_load_explicit(&buf->write_idx, memory_order_relaxed);
     size_t current_read = atomic_load_explicit(&buf->read_idx, memory_order_relaxed);
-    size_t next_write = (current_write + 1) % BITS_BTN_BUFFER_SIZE;
+    size_t next_write = bits_btn_ring_next_idx(current_write);
     return next_write == current_read;
 }
 
@@ -105,14 +115,12 @@ static size_t get_bits_btn_buffer_used_count_c11(void)
     size_t current_write = atomic_load_explicit(&buf->write_idx, memory_order_relaxed);
     size_t current_read = atomic_load_explicit(&buf->read_idx, memory_order_relaxed);
 
-    if (current_write >= current_read)
-    {
-        return current_write - current_read;
-    }
-    else
-    {
-        return BITS_BTN_BUFFER_SIZE - current_read + current_write;
-    }
+#if (BITS_BTN_BUFFER_SIZE > 0) && ((BITS_BTN_BUFFER_SIZE & (BITS_BTN_BUFFER_SIZE - 1U)) == 0U)
+    return (current_write - current_read) & (BITS_BTN_BUFFER_SIZE - 1U);
+#else
+    size_t diff = current_write - current_read;
+    return (current_write >= current_read) ? diff : (diff + BITS_BTN_BUFFER_SIZE);
+#endif
 }
 
 static size_t get_bits_btn_buffer_capacity_c11(void)
@@ -183,17 +191,16 @@ static uint8_t bits_btn_write_buffer_overwrite_c11(bits_btn_result_t *result)
         return false;
     // Get the current write position
     size_t current_write = atomic_load_explicit(&buf->write_idx, memory_order_relaxed);
-    size_t next_write = (current_write + 1) % BITS_BTN_BUFFER_SIZE;
+    size_t next_write = bits_btn_ring_next_idx(current_write);
     size_t current_read = atomic_load_explicit(&buf->read_idx, memory_order_acquire);
-
 
     // Advance the read pointer when the buffer is full
     if (next_write == current_read) {
-        atomic_fetch_add_explicit(&overwrite_count, 1, memory_order_relaxed);
-        size_t new_read = (current_read + 1) % BITS_BTN_BUFFER_SIZE;
+        size_t overwrites = atomic_load_explicit(&overwrite_count, memory_order_relaxed);
+        atomic_store_explicit(&overwrite_count, overwrites + 1U, memory_order_relaxed);
+        size_t new_read = bits_btn_ring_next_idx(current_read);
 
         atomic_store_explicit(&buf->read_idx, new_read, memory_order_release);
-        current_read = new_read;
     }
 
     // Write data (space is guaranteed to be safe at this point)
@@ -222,8 +229,8 @@ static uint8_t bits_btn_read_buffer_c11(bits_btn_result_t *result)
 
     *result = buf->buffer[current_read];
 
-    // Update the read index (using modulo operation)
-    atomic_store_explicit(&buf->read_idx, (current_read + 1) % BITS_BTN_BUFFER_SIZE, memory_order_release);
+    // Update the read index
+    atomic_store_explicit(&buf->read_idx, bits_btn_ring_next_idx(current_read), memory_order_release);
 
     return true;
 }
@@ -262,7 +269,7 @@ static const bits_btn_buffer_ops_t c11_buffer_ops = {
     .peek = bits_btn_peek_buffer_c11,  // Add peek function to the structure
 };
 
-static const bits_btn_buffer_ops_t *bits_btn_buffer_ops = &c11_buffer_ops;
+static const bits_btn_buffer_ops_t * const bits_btn_buffer_ops = &c11_buffer_ops;
 
 #endif
 
