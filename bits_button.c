@@ -56,6 +56,8 @@ void bits_button_set_buffer_ops(const bits_btn_buffer_ops_t *user_buffer_ops)
 #define BITS_BTN_BUFFER_SIZE        10
 #endif
 
+_Static_assert((BITS_BTN_BUFFER_SIZE) >= 2, "The ring buffer needs at least two slots");
+
 typedef struct
 {
     bits_btn_result_t buffer[BITS_BTN_BUFFER_SIZE];
@@ -91,12 +93,13 @@ static uint8_t bits_btn_is_buffer_empty_c11(void)
 
 static inline size_t bits_btn_ring_next_idx(size_t idx)
 {
-#if (BITS_BTN_BUFFER_SIZE > 0) && ((BITS_BTN_BUFFER_SIZE & (BITS_BTN_BUFFER_SIZE - 1U)) == 0U)
-    return (idx + 1U) & (BITS_BTN_BUFFER_SIZE - 1U);
-#else
+    const size_t n = ARRAY_SIZE(ring_buffer.buffer);
+
+    if ((n & (n - 1U)) == 0U)
+        return (idx + 1U) & (n - 1U);
+
     size_t next = idx + 1U;
-    return next - ((next >= BITS_BTN_BUFFER_SIZE) ? (size_t)BITS_BTN_BUFFER_SIZE : 0U);
-#endif
+    return next >= n ? 0U : next;
 }
 
 static uint8_t bits_btn_is_buffer_full_c11(void)
@@ -114,20 +117,20 @@ static size_t get_bits_btn_buffer_used_count_c11(void)
     bits_btn_ring_buffer_t *buf = &ring_buffer;
     size_t current_write = atomic_load_explicit(&buf->write_idx, memory_order_relaxed);
     size_t current_read = atomic_load_explicit(&buf->read_idx, memory_order_relaxed);
+    const size_t n = ARRAY_SIZE(ring_buffer.buffer);
 
-#if (BITS_BTN_BUFFER_SIZE > 0) && ((BITS_BTN_BUFFER_SIZE & (BITS_BTN_BUFFER_SIZE - 1U)) == 0U)
-    return (current_write - current_read) & (BITS_BTN_BUFFER_SIZE - 1U);
-#else
+    if ((n & (n - 1U)) == 0U)
+        return (current_write - current_read) & (n - 1U);
+
     size_t diff = current_write - current_read;
-    return (current_write >= current_read) ? diff : (diff + BITS_BTN_BUFFER_SIZE);
-#endif
+    return (current_write >= current_read) ? diff : (diff + n);
 }
 
 static size_t get_bits_btn_buffer_capacity_c11(void)
 {
     // A circular buffer needs to reserve 1 empty slot to distinguish between full and empty states,
     // so the actual available capacity is SIZE - 1.
-    return BITS_BTN_BUFFER_SIZE - 1;
+    return ARRAY_SIZE(ring_buffer.buffer) - 1U;
 }
 
 /**
@@ -196,6 +199,7 @@ static uint8_t bits_btn_write_buffer_overwrite_c11(bits_btn_result_t *result)
 
     // Advance the read pointer when the buffer is full
     if (next_write == current_read) {
+        // Safe to split the RMW under the documented single-writer assumption; readers only load overwrite_count.
         size_t overwrites = atomic_load_explicit(&overwrite_count, memory_order_relaxed);
         atomic_store_explicit(&overwrite_count, overwrites + 1U, memory_order_relaxed);
         size_t new_read = bits_btn_ring_next_idx(current_read);

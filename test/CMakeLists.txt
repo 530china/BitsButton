@@ -75,6 +75,16 @@ enable_testing()
 # 新架构测试
 add_test(NAME BitsButtonTestsNew COMMAND run_tests_new)
 
+# 枚举宏缓冲区大小回归测试
+add_executable(test_buffer_size_enum
+    cases/compat/test_buffer_size_enum.c
+)
+target_compile_options(test_buffer_size_enum PRIVATE
+    -Wall
+    -Wextra
+)
+add_test(NAME BitsButtonBufferSizeEnum COMMAND test_buffer_size_enum)
+
 # 设置测试属性
 set_tests_properties(BitsButtonTestsNew PROPERTIES
     TIMEOUT 300

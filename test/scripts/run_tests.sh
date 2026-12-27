@@ -78,6 +78,11 @@ else
     TEST_RESULT=$?
 fi
 
+if [ $TEST_RESULT -eq 0 ]; then
+    ./test_buffer_size_enum
+    TEST_RESULT=$?
+fi
+
 echo "========================================="
 if [ $TEST_RESULT -eq 0 ]; then
     echo "✅ 所有测试通过！"
@@ -173,6 +178,36 @@ if [ $TEST_RESULT -eq 0 ]; then
         if [ -f "compile_error4.log" ]; then
             cat "compile_error4.log"
             rm -f "compile_error4.log"
+        fi
+        compilation_failed=true
+    fi
+
+    echo "测试编译指令5: $C_COMPILER -c -std=c11 -DBITS_BTN_BUFFER_SIZE='((size_t)16)' bits_button.c"
+    if $C_COMPILER -c -std=c11 -DBITS_BTN_BUFFER_SIZE='((size_t)16)' bits_button.c -o bits_button_cast.o 2>compile_error5.log; then
+        echo "✅ 强转缓冲区大小 C11 编译成功"
+        [ -f "bits_button_cast.o" ] && rm -f "bits_button_cast.o"
+        [ -f "compile_error5.log" ] && rm -f "compile_error5.log"
+    else
+        echo "❌ 强转缓冲区大小 C11 编译失败"
+        echo "错误信息："
+        if [ -f "compile_error5.log" ]; then
+            cat "compile_error5.log"
+            rm -f "compile_error5.log"
+        fi
+        compilation_failed=true
+    fi
+
+    echo "测试编译指令6: $C_COMPILER -c -std=c11 -DBITS_BTN_BUFFER_SIZE='(128 / sizeof(bits_btn_result_t))' bits_button.c"
+    if $C_COMPILER -c -std=c11 -DBITS_BTN_BUFFER_SIZE='(128 / sizeof(bits_btn_result_t))' bits_button.c -o bits_button_sizeof.o 2>compile_error6.log; then
+        echo "✅ sizeof缓冲区大小 C11 编译成功"
+        [ -f "bits_button_sizeof.o" ] && rm -f "bits_button_sizeof.o"
+        [ -f "compile_error6.log" ] && rm -f "compile_error6.log"
+    else
+        echo "❌ sizeof缓冲区大小 C11 编译失败"
+        echo "错误信息："
+        if [ -f "compile_error6.log" ]; then
+            cat "compile_error6.log"
+            rm -f "compile_error6.log"
         fi
         compilation_failed=true
     fi
