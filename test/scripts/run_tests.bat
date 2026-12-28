@@ -132,8 +132,16 @@ if "%CI_MODE%"=="true" (
 )
 
 if !test_result! equ 0 (
-    test_buffer_size_enum.exe
-    set test_result=!errorlevel!
+    if "%CI_MODE%"=="true" (
+        test_buffer_size_enum.exe > "..\test_buffer_size_enum.log" 2>&1
+        set test_result=!errorlevel!
+        type "..\test_buffer_size_enum.log"
+        type "..\test_buffer_size_enum.log" >> "..\test_output.log"
+        if exist "..\test_buffer_size_enum.log" del "..\test_buffer_size_enum.log" 2>nul
+    ) else (
+        test_buffer_size_enum.exe
+        set test_result=!errorlevel!
+    )
 )
 
 echo.

@@ -75,13 +75,37 @@ enable_testing()
 # 新架构测试
 add_test(NAME BitsButtonTestsNew COMMAND run_tests_new)
 
-# 枚举宏缓冲区大小回归测试
+# 枚举宏缓冲区大小回归测试（独立隔离缓冲区大小配置，不影响其他测试目标）
+add_library(bits_button_buffer_size_enum_obj OBJECT
+    ${CMAKE_CURRENT_SOURCE_DIR}/../bits_button.c
+)
+target_compile_options(bits_button_buffer_size_enum_obj PRIVATE
+    -Wall
+    -Wextra
+    -Wno-unused-parameter
+)
+if(MSVC)
+    target_compile_options(bits_button_buffer_size_enum_obj PRIVATE
+        /UBITS_BTN_BUFFER_SIZE
+        "/FI${CMAKE_CURRENT_SOURCE_DIR}/cases/compat/buffer_size_enum_config.h"
+    )
+else()
+    target_compile_options(bits_button_buffer_size_enum_obj PRIVATE
+        -UBITS_BTN_BUFFER_SIZE
+        -include
+        "${CMAKE_CURRENT_SOURCE_DIR}/cases/compat/buffer_size_enum_config.h"
+    )
+endif()
+
 add_executable(test_buffer_size_enum
     cases/compat/test_buffer_size_enum.c
+    Unity/src/unity.c
+    $<TARGET_OBJECTS:bits_button_buffer_size_enum_obj>
 )
 target_compile_options(test_buffer_size_enum PRIVATE
     -Wall
     -Wextra
+    -Wno-unused-parameter
 )
 add_test(NAME BitsButtonBufferSizeEnum COMMAND test_buffer_size_enum)
 
@@ -90,8 +114,12 @@ set_tests_properties(BitsButtonTestsNew PROPERTIES
     TIMEOUT 300
     LABELS "new_architecture;full_test"
 )
+set_tests_properties(BitsButtonBufferSizeEnum PROPERTIES
+    TIMEOUT 60
+    LABELS "compat;buffer_size_enum"
+)
 
 # 显示构建信息
 message(STATUS "BitsButton 测试框架 v3.0 - 分层架构")
 message(STATUS "测试源文件: ${TEST_SOURCES}")
-message(STATUS "构建目标: run_tests_new")
+message(STATUS "构建目标: run_tests_new, test_buffer_size_enum")

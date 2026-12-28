@@ -79,8 +79,13 @@ else
 fi
 
 if [ $TEST_RESULT -eq 0 ]; then
-    ./test_buffer_size_enum
-    TEST_RESULT=$?
+    if [ "$CI_MODE" = true ]; then
+        ./test_buffer_size_enum 2>&1 | tee -a "../$TEST_LOG"
+        TEST_RESULT=${PIPESTATUS[0]}
+    else
+        ./test_buffer_size_enum
+        TEST_RESULT=$?
+    fi
 fi
 
 echo "========================================="
