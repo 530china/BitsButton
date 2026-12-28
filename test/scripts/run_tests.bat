@@ -134,8 +134,6 @@ if "%CI_MODE%"=="true" (
 echo.
 echo ========================================
 if !test_result! equ 0 (
-    echo ✅ 所有测试通过！
-
     REM 额外执行编译配置验证
     echo.
     echo 🔧 【额外验证】编译配置兼容性
@@ -172,11 +170,10 @@ if !test_result! equ 0 (
         echo ✓ 编译器 %CXX% 可用
     )
 
-    if "%compilation_failed%"=="true" (
+    if "!compilation_failed!"=="true" (
         echo ❌ 编译器验证失败，跳过编译配置测试
-        cd /d "%ORIGINAL_DIR%"
-        if "%CI_MODE%"=="false" pause
-        exit /b 1
+        set "test_result=1"
+        goto :finish
     )
     echo.
 
@@ -244,13 +241,13 @@ if !test_result! equ 0 (
         set compilation_failed=true
     )
 
-    if "%compilation_failed%"=="true" (
+    if "!compilation_failed!"=="true" (
         echo ❌ 编译配置兼容性验证失败！
-        cd /d "%ORIGINAL_DIR%"
-        if "%CI_MODE%"=="false" pause
-        exit /b 1
+        set "test_result=1"
+        goto :finish
     ) else (
         echo ✅ 编译配置兼容性验证完成！
+        echo ✅ 所有测试通过！
     )
 
     REM 返回到构建目录
@@ -268,6 +265,7 @@ if "%CI_MODE%"=="false" (
     echo   run_tests.bat clean - 清理后重新构建
 )
 
+:finish
 :: 返回原始目录
 cd /d "%ORIGINAL_DIR%"
 
