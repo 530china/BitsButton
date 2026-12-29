@@ -100,10 +100,10 @@ echo.
 echo 🔨 编译测试程序...
 if "%CI_MODE%"=="true" (
     REM CI 环境使用 cmake --build
-    cmake --build . --target %TEST_TARGET% --verbose
+    cmake --build . --target %TEST_TARGET% test_buffer_size_enum --verbose
 ) else (
     REM 本地环境使用 cmake --build
-    cmake --build . --target %TEST_TARGET%
+    cmake --build . --target %TEST_TARGET% test_buffer_size_enum
 )
 
 if %errorlevel% neq 0 (
@@ -129,6 +129,19 @@ if "%CI_MODE%"=="true" (
     REM 本地环境：直接运行
     %TEST_TARGET%.exe
     set test_result=!errorlevel!
+)
+
+if !test_result! equ 0 (
+    if "%CI_MODE%"=="true" (
+        test_buffer_size_enum.exe > "..\test_buffer_size_enum.log" 2>&1
+        set test_result=!errorlevel!
+        type "..\test_buffer_size_enum.log"
+        type "..\test_buffer_size_enum.log" >> "..\test_output.log"
+        if exist "..\test_buffer_size_enum.log" del "..\test_buffer_size_enum.log" 2>nul
+    ) else (
+        test_buffer_size_enum.exe
+        set test_result=!errorlevel!
+    )
 )
 
 echo.
@@ -237,6 +250,38 @@ if !test_result! equ 0 (
         if exist "compile_error4.log" (
             type "compile_error4.log"
             del "compile_error4.log" 2>nul
+        )
+        set compilation_failed=true
+    )
+
+    echo 测试编译指令5: %CC% -c -std=c11 "-DBITS_BTN_BUFFER_SIZE=((size_t)16)" bits_button.c
+    %CC% -c -std=c11 "-DBITS_BTN_BUFFER_SIZE=((size_t)16)" bits_button.c -o bits_button_cast.o 2>compile_error5.log
+    if !errorlevel! equ 0 (
+        echo ✅ 强转缓冲区大小 C11 编译成功
+        if exist "bits_button_cast.o" del "bits_button_cast.o" 2>nul
+        if exist "compile_error5.log" del "compile_error5.log" 2>nul
+    ) else (
+        echo ❌ 强转缓冲区大小 C11 编译失败
+        echo 错误信息：
+        if exist "compile_error5.log" (
+            type "compile_error5.log"
+            del "compile_error5.log" 2>nul
+        )
+        set compilation_failed=true
+    )
+
+    echo 测试编译指令6: %CC% -c -std=c11 "-DBITS_BTN_BUFFER_SIZE=(128 / sizeof(bits_btn_result_t))" bits_button.c
+    %CC% -c -std=c11 "-DBITS_BTN_BUFFER_SIZE=(128 / sizeof(bits_btn_result_t))" bits_button.c -o bits_button_sizeof.o 2>compile_error6.log
+    if !errorlevel! equ 0 (
+        echo ✅ sizeof缓冲区大小 C11 编译成功
+        if exist "bits_button_sizeof.o" del "bits_button_sizeof.o" 2>nul
+        if exist "compile_error6.log" del "compile_error6.log" 2>nul
+    ) else (
+        echo ❌ sizeof缓冲区大小 C11 编译失败
+        echo 错误信息：
+        if exist "compile_error6.log" (
+            type "compile_error6.log"
+            del "compile_error6.log" 2>nul
         )
         set compilation_failed=true
     )

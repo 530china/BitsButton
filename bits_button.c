@@ -56,6 +56,8 @@ void bits_button_set_buffer_ops(const bits_btn_buffer_ops_t *user_buffer_ops)
 #define BITS_BTN_BUFFER_SIZE        10
 #endif
 
+_Static_assert((BITS_BTN_BUFFER_SIZE) >= 2, "The ring buffer needs at least two slots");
+
 typedef struct
 {
     bits_btn_result_t buffer[BITS_BTN_BUFFER_SIZE];
@@ -89,13 +91,24 @@ static uint8_t bits_btn_is_buffer_empty_c11(void)
     return current_read == current_write;
 }
 
+static inline size_t bits_btn_ring_next_idx(size_t idx)
+{
+    const size_t n = ARRAY_SIZE(ring_buffer.buffer);
+
+    if ((n & (n - 1U)) == 0U)
+        return (idx + 1U) & (n - 1U);
+
+    size_t next = idx + 1U;
+    return next >= n ? 0U : next;
+}
+
 static uint8_t bits_btn_is_buffer_full_c11(void)
 {
     bits_btn_ring_buffer_t *buf = &ring_buffer;
 
     size_t current_write = atomic_load_explicit(&buf->write_idx, memory_order_relaxed);
     size_t current_read = atomic_load_explicit(&buf->read_idx, memory_order_relaxed);
-    size_t next_write = (current_write + 1) % BITS_BTN_BUFFER_SIZE;
+    size_t next_write = bits_btn_ring_next_idx(current_write);
     return next_write == current_read;
 }
 
@@ -104,22 +117,20 @@ static size_t get_bits_btn_buffer_used_count_c11(void)
     bits_btn_ring_buffer_t *buf = &ring_buffer;
     size_t current_write = atomic_load_explicit(&buf->write_idx, memory_order_relaxed);
     size_t current_read = atomic_load_explicit(&buf->read_idx, memory_order_relaxed);
+    const size_t n = ARRAY_SIZE(ring_buffer.buffer);
 
-    if (current_write >= current_read)
-    {
-        return current_write - current_read;
-    }
-    else
-    {
-        return BITS_BTN_BUFFER_SIZE - current_read + current_write;
-    }
+    if ((n & (n - 1U)) == 0U)
+        return (current_write - current_read) & (n - 1U);
+
+    size_t diff = current_write - current_read;
+    return (current_write >= current_read) ? diff : (diff + n);
 }
 
 static size_t get_bits_btn_buffer_capacity_c11(void)
 {
     // A circular buffer needs to reserve 1 empty slot to distinguish between full and empty states,
     // so the actual available capacity is SIZE - 1.
-    return BITS_BTN_BUFFER_SIZE - 1;
+    return ARRAY_SIZE(ring_buffer.buffer) - 1U;
 }
 
 /**
@@ -183,17 +194,17 @@ static uint8_t bits_btn_write_buffer_overwrite_c11(bits_btn_result_t *result)
         return false;
     // Get the current write position
     size_t current_write = atomic_load_explicit(&buf->write_idx, memory_order_relaxed);
-    size_t next_write = (current_write + 1) % BITS_BTN_BUFFER_SIZE;
+    size_t next_write = bits_btn_ring_next_idx(current_write);
     size_t current_read = atomic_load_explicit(&buf->read_idx, memory_order_acquire);
-
 
     // Advance the read pointer when the buffer is full
     if (next_write == current_read) {
-        atomic_fetch_add_explicit(&overwrite_count, 1, memory_order_relaxed);
-        size_t new_read = (current_read + 1) % BITS_BTN_BUFFER_SIZE;
+        // Safe to split the RMW under the documented single-writer assumption; readers only load overwrite_count.
+        size_t overwrites = atomic_load_explicit(&overwrite_count, memory_order_relaxed);
+        atomic_store_explicit(&overwrite_count, overwrites + 1U, memory_order_relaxed);
+        size_t new_read = bits_btn_ring_next_idx(current_read);
 
         atomic_store_explicit(&buf->read_idx, new_read, memory_order_release);
-        current_read = new_read;
     }
 
     // Write data (space is guaranteed to be safe at this point)
@@ -222,8 +233,8 @@ static uint8_t bits_btn_read_buffer_c11(bits_btn_result_t *result)
 
     *result = buf->buffer[current_read];
 
-    // Update the read index (using modulo operation)
-    atomic_store_explicit(&buf->read_idx, (current_read + 1) % BITS_BTN_BUFFER_SIZE, memory_order_release);
+    // Update the read index
+    atomic_store_explicit(&buf->read_idx, bits_btn_ring_next_idx(current_read), memory_order_release);
 
     return true;
 }
@@ -262,7 +273,7 @@ static const bits_btn_buffer_ops_t c11_buffer_ops = {
     .peek = bits_btn_peek_buffer_c11,  // Add peek function to the structure
 };
 
-static const bits_btn_buffer_ops_t *bits_btn_buffer_ops = &c11_buffer_ops;
+static const bits_btn_buffer_ops_t * const bits_btn_buffer_ops = &c11_buffer_ops;
 
 #endif
 
