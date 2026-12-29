@@ -98,13 +98,7 @@ if %errorlevel% neq 0 (
 :: 编译项目
 echo.
 echo 🔨 编译测试程序...
-if "%CI_MODE%"=="true" (
-    REM CI 环境使用 cmake --build
-    cmake --build . --target %TEST_TARGET% test_buffer_size_enum --verbose
-) else (
-    REM 本地环境使用 cmake --build
-    cmake --build . --target %TEST_TARGET% test_buffer_size_enum
-)
+cmake --build .
 
 if %errorlevel% neq 0 (
     echo ❌ 编译失败！
